@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#05000d">
+<title>شات ابو علي مظلوم</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f1ecff;color:#1d1538;height:100dvh;display:flex;flex-direction:column}
+header{background:linear-gradient(90deg,#6d28d9,#db2777);color:#fff;padding:14px;display:flex;gap:8px;align-items:center}
+header b{flex:1}
+button,input{font:inherit;border:0;border-radius:20px;padding:10px 14px}
+button{background:#6d28d9;color:#fff}
+header button{background:#fff3}
+input{background:#fff;color:#1d1538;min-width:0}
+section{flex:1;display:flex;flex-direction:column;gap:8px;padding:12px;overflow:auto}
+[hidden]{display:none!important}
+.row{display:flex;gap:6px}
+.row input[type=text]{flex:1}
+.item{background:#fff;color:#1d1538;text-align:start;padding:16px}
+.m{background:#fff;padding:8px 12px;border-radius:16px;max-width:80%;align-self:flex-end;overflow-wrap:anywhere}
+.m.me{background:#ddd0ff;align-self:flex-start}
+.m img{max-width:100%;border-radius:10px}
+.m audio{max-width:220px}
+body{background:#05000d;color:#f3eaff}
+input{background:#1b0d33;color:#f3eaff;border:1px solid #6d28d9}
+.item{background:#1b0d33;color:#f3eaff}
+.m{background:#1b0d33}
+.m.me{background:#5b21b6}
+header{background:linear-gradient(90deg,#2e1065,#9333ea)}
+</style>
+</head>
+<body>
+<header><button id="back" hidden>رجوع</button><b id="title">شات ابو علي مظلوم</b><button id="nick" hidden>✏️</button><button id="out" hidden>خروج</button></header>
+<section id="login">
+<img src="icon-512.png" alt="شعار الشات" style="width:min(220px,60%);align-self:center;border-radius:24px">
+<input id="user" placeholder="اليوزر: 4 أحرف إنجليزية أو أكثر" autocapitalize="off">
+<input id="pass" type="password" placeholder="كلمة السر: 6 أو أكثر">
+<button id="signup">حساب جديد</button>
+<button id="signin">دخول</button>
+</section>
+<section id="home" hidden>
+<div class="row"><input type="text" id="find" placeholder="ابحث عن يوزر" autocapitalize="off"><button id="search">بحث</button></div>
+<div id="list" style="display:contents"></div>
+</section>
+<section id="chat" hidden></section>
+<div class="row" id="bar" hidden style="padding:8px">
+<input type="text" id="text" placeholder="اكتب رسالة">
+<button id="send">➤</button>
+<button id="pic">🖼</button>
+<button id="voice">🎤</button>
+<input type="file" id="file" accept="image/*" hidden>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// الصق إعدادات Firebase تبعك هون
+const firebaseConfig = {
+  apiKey: "AIzaSyAJ32qDKHDYuvBbZE49YSIGNw7p6E4VdfI",
+  authDomain: "abuali-chat-f76f8.firebaseapp.com",
+  projectId: "abuali-chat-f76f8",
+  appId: "1:139760013522:web:36839c90c547ac27eb9d0b"
+};
+const $=i=>document.getElementById(i);
+if(firebaseConfig.apiKey==='PASTE')alert('لازم تلصق إعدادات Firebase بالملف أولاً');
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();
+let me,other,chatRef,unList,unChat,rec;
+const clean=v=>v.trim().toLowerCase();
+const nicks=()=>JSON.parse(localStorage.getItem('nicks-'+me)||'{}');
+const name=u=>nicks()[u]||u;
+function show(v){
+  ['login','home','chat'].forEach(i=>$(i).hidden=i!==v);
+  $('bar').hidden=$('back').hidden=$('nick').hidden=v!=='chat';
+  $('out').hidden=v!=='home';
+  $('title').textContent=v==='chat'?name(other):v==='home'?'أنت: '+me:'شات ابو علي مظلوم';
+}
+async function enter(create){
+  const u=clean($('user').value),p=$('pass').value;
+  if(!/^[a-z0-9]{4,20}$/.test(u)||p.length<6)return alert('اليوزر 4 أحرف أو أرقام إنجليزية، وكلمة السر 6 أو أكثر');
+  try{await auth[create?'createUserWithEmailAndPassword':'signInWithEmailAndPassword'](u+'@abuali.app',p)}
+  catch(e){alert(e.code==='auth/email-already-in-use'?'هاد اليوزر محجوز، جرّب غيره':create?'ما انعمل الحساب: '+e.code:'اليوزر أو كلمة السر غلط')}
+}
+$('signup').onclick=()=>enter(true);
+$('signin').onclick=()=>enter(false);
+$('out').onclick=()=>auth.signOut();
+auth.onAuthStateChanged(async user=>{
+  if(unList)unList();if(unChat)unChat();
+  if(!user){me=null;$('list').textContent='';return show('login')}
+  me=user.email.split('@')[0];
+  db.doc('users/'+me).get().then(s=>{if(!s.exists)return db.doc('users/'+me).set({at:Date.now()})});
+  show('home');
+  unList=db.collection('chats').where('members','array-contains',me).onSnapshot(s=>{
+    $('list').textContent='';
+    s.forEach(d=>{const u=d.data().members.find(x=>x!==me);if(!u)return;
+      const b=document.createElement('button');b.className='item';b.textContent=name(u);b.onclick=()=>open_(u);$('list').appendChild(b)});
+  },e=>alert(e.message));
+});
+$('search').onclick=async()=>{
+  const u=clean($('find').value);
+  if(!u||u===me)return;
+  if(!(await db.doc('users/'+u).get()).exists)return alert('ما في حدا بهاليوزر');
+  open_(u);
+};
+async function open_(u){
+  other=u;
+  const m=[me,u].sort();
+  chatRef=db.doc('chats/'+m.join('__'));
+  try{await chatRef.set({members:m},{merge:true})}catch(e){return alert(e.message)}
+  if(unChat)unChat();
+  $('chat').textContent='';show('chat');
+  unChat=chatRef.collection('messages').orderBy('at').limitToLast(50).onSnapshot(s=>{
+    $('chat').textContent='';
+    s.forEach(d=>{
+      const x=d.data(),el=document.createElement('div');el.className='m'+(x.from===me?' me':'');
+      if(x.type==='text')el.textContent=x.body;
+      else{const t=document.createElement(x.type==='image'?'img':'audio');if(String(x.body).startsWith('data:'))t.src=x.body;t.controls=true;el.appendChild(t)}
+      $('chat').appendChild(el);
+    });
+    $('chat').scrollTop=$('chat').scrollHeight;
+  });
+}
+$('back').onclick=()=>{if(unChat)unChat();show('home')};
+$('nick').onclick=()=>{
+  const v=prompt('اسم جهة الاتصال (اختياري)',name(other));
+  if(v===null)return;
+  const n=nicks();n[other]=v.trim();localStorage.setItem('nicks-'+me,JSON.stringify(n));
+  $('title').textContent=name(other);
+};
+function post(type,body,ref){
+  if(body.length>900000)return alert('الملف كبير كتير');
+  ref.collection('messages').add({from:me,type,body,at:Date.now()}).catch(e=>alert(e.message));
+}
+$('send').onclick=()=>{const v=$('text').value.trim();if(v){post('text',v,chatRef);$('text').value=''}};
+$('text').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
+$('pic').onclick=()=>$('file').click();
+$('file').onchange=()=>{
+  const f=$('file').files[0],ref=chatRef;if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const k=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    post('image',c.toDataURL('image/jpeg',.7),ref);URL.revokeObjectURL(img.src);$('file').value='';
+  };
+  img.src=URL.createObjectURL(f);
+};
+$('voice').onclick=async()=>{
+  if(rec)return rec.stop();
+  const ref=chatRef;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const r=new MediaRecorder(stream,{audioBitsPerSecond:24000}),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);
+    const timer=setTimeout(()=>r.state==='recording'&&r.stop(),60000);
+    r.onstop=()=>{
+      clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());rec=null;$('voice').textContent='🎤';
+      const fr=new FileReader();fr.onload=()=>post('audio',fr.result,ref);fr.readAsDataURL(new Blob(parts,{type:r.mimeType}));
+    };
+    r.start();rec=r;$('voice').textContent='⏹';
+  }catch(e){alert('اسمح للمايك من إعدادات المتصفح')}
+};
+</script>
+</body>
+</html>
